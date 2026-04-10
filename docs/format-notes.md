@@ -11,6 +11,30 @@
 [13-byte header][Partition 1 data][Partition 2 data]...[Partition N data]
 ```
 
+### KEY DISCOVERY: Partition Storage
+- **FAT32 partitions are stored RAW** — fully readable, valid filesystem, verified with sleuthkit
+- **NTFS partitions have BPB modifications** — 13 bytes stripped from the BPB (always-zero fields removed), boot code has 4-byte markers inserted
+- **Partitions are stored back-to-back** — `55 AA` boot signature of one partition immediately followed by the next partition's boot sector (e.g., `EB 58 90 MSDOS5.0`)
+- FAT32 backup boot sector spacing is preserved correctly (sector 6)
+
+### BPB Stripping (NTFS Partitions)
+The NTFS boot sector BPB has 13 bytes of always-zero fields that Macrium strips out:
+- `0x0E-0x0F`: Reserved sectors (always 0 in NTFS) — 2 bytes
+- `0x10-0x12`: Always 0 — 3 bytes
+- `0x13-0x14`: Not used — 2 bytes
+- `0x16-0x17`: Always 0 — 2 bytes
+- `0x20-0x23`: Always 0 — 4 bytes
+
+Total: 13 bytes stripped, matching the 13-byte Macrium header prepended.
+
+With only 1 zero reinserted at `0x0E`, the media descriptor (`0xF8`), sectors/track (`63`), and heads (`255`) all decode correctly — confirming the stripping hypothesis. The exact insertion mapping for ALL 13 bytes is still being refined.
+
+### Boot Code Markers
+Within the NTFS boot code (starting at `0x54`), 4-byte binary markers are inserted:
+- `00 00 00 81` appears after `FA 33 C0 8E` (the CLI instruction)
+- `00 00 00 80`, `00 00 00 a0` appear throughout the boot code text area
+- These may be part of an LZ-style compression or block boundary indicators
+
 ### 13-Byte File Header
 ```
 Offset  Hex             Interpretation
